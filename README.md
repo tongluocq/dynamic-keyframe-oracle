@@ -4,6 +4,14 @@
 
 **URL**: https://lovable.dev/projects/0736a07f-3460-4a26-b1e2-e5391a360802
 
+## Project documentation
+
+- [LOCAL_SETUP.md](./LOCAL_SETUP.md) — step-by-step guide to running IMSCHM on a local PC (offline mode included).
+- [DOWNLOADS_INDEX.md](./DOWNLOADS_INDEX.md) — every downloadable report, figure and dataset export, and what must be run first.
+- [TECHNICAL_REPORT_IMSCHM.md](./TECHNICAL_REPORT_IMSCHM.md) · [NEURAL_CAUSAL_ARCHITECTURE.md](./NEURAL_CAUSAL_ARCHITECTURE.md) · [KG_APPROACHES_COMPARISON.md](./KG_APPROACHES_COMPARISON.md)
+
+
+
 ## How can I edit this code?
 
 There are several ways of editing your application.
