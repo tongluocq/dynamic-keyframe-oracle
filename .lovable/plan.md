@@ -1,81 +1,31 @@
-# Audit result & proposed enhancement
+# Downloadability audit + local deployment guide
 
-## What the Experiment Panel currently covers
+## What I verified in the project
 
-`src/components/ExperimentPanel.tsx` (1,335 lines) provides:
+**Documents/reports — all generated in the browser, downloadable now**
+- Experiment panel: HTML report, CSV (multi-section, includes every figure's data series), JSON, 6 standalone SVG figures, Handbook (HTML) and Handbook (MD).
+- Results panel: JSON, CSV, Markdown report, example-case report, dataset-simulation report, EDA report, thesis chapter, academic report, CVGG-vs-IMSCHM comparison, performance summary.
+- Knowledge Base panel: Markdown exports (explicitly noted as browser-generated, not stored in the repo).
+- Dataset demo panel: CSV/JSON of the simulated dataset.
+- Real-Data panel: signed-URL download of uploaded rock images / CWRU CSVs.
+- Static docs in the repo root: `README.md`, `TECHNICAL_REPORT_IMSCHM.md`, `NEURAL_CAUSAL_ARCHITECTURE.md`, `KG_APPROACHES_COMPARISON.md`.
 
-- **5 validation tiers** with UI cards, charts, and per-tier narrative (Design / Purpose / Theory / Algorithms):
-  1. Algorithmic Baseline (SHD, F1, ROC — PC vs Granger vs CVGG)
-  2. Multi-Scale Temporal (wavelet stability)
-  3. Environmental Fusion (modality ablation)
-  4. Counterfactual (PEHE, trajectory RMSE)
-  5. Closed-Loop (latency, FAR, confusion matrix)
-- **Rationale Chain** badge (Cause → Mechanism → Observable) tied to tier completion
-- **Downloads**: HTML report, CSV (multi-section, chart-reproducible), JSON, SVG figure bundle
+**Codebase — fully downloadable**
+- Whole app is standard Vite + React + TS. Via GitHub sync (Plus menu -> GitHub -> Connect project) or the code editor's "Download codebase".
 
-## Gaps against your request
+**Dataset — partially downloadable, this is the real gap**
+- Simulated data is *code*, not files: `physicsSimulator.ts`, `failureSimulator.ts`, `datasetSimulation.ts`. It ships with the repo and regenerates deterministically per seed — nothing to download separately.
+- Real uploaded data (rock images, CWRU CSVs) lives in the cloud storage buckets `rock-images` / `cwru-signals` plus the `rock_samples` / `cwru_samples` tables. These are **not** in GitHub and are not exported by any current button.
+- Third-party originals (CWRU, NASA IMS, MFPT) are never redistributed; only links are given.
 
-The panel is **validation-focused**, not a full project write-up. Missing from both the UI and the downloadable HTML:
+## Proposed work
 
-| Topic | In panel? | Elsewhere in project? |
-|---|---|---|
-| Physics simulator (5 domains, coupling) | ❌ | `physicsSimulator.ts`, DATASET_OVERVIEW.md |
-| Failure injector mechanics | ❌ | `failureSimulator.ts` |
-| CVGG architecture (dual-VGG, DAG loss) | Partial (mentioned) | NEURAL_CAUSAL_ARCHITECTURE.md |
-| Causal discovery (PC / Granger / TE / consensus) | Only Tier 1 metrics | `causalInference.ts` |
-| do-calculus intervention engine | ❌ | `causalInterventionEngine.ts` |
-| Counterfactual SCM engine | Only Tier 4 metrics | `counterfactualEngine.ts` |
-| Prescriptive AI | ❌ | `prescriptiveAI.ts` |
-| Knowledge Graph (ontology + causal) | ❌ | `KnowledgeGraphPanel.tsx`, KG_APPROACHES_COMPARISON.md |
-| Pearl's hierarchy framing (L1/L2/L3) | Brief sentence | Multiple docs |
-| Dataset details, real-data uploads | ❌ | DATASET_OVERVIEW.md |
-| Entry-level tutorial tone / glossary | ❌ | — |
+1. **`LOCAL_SETUP.md`** (repo root) — step-by-step local deployment:
+   clone -> `npm i` -> create `.env` with `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_SUPABASE_PROJECT_ID` -> `npm run dev` (port 8080) -> `npm run build` + `npm run preview` -> optional offline mode (everything except the Real-Data upload tab works with no backend) -> optional own-backend path (run the migrations for the two tables + two buckets) -> troubleshooting (Node 18+, TFJS/WebGL, CORS on storage).
+2. **`DOWNLOADS_INDEX.md`** (repo root) — one table of every downloadable artifact: name, panel/button that produces it, file format, whether it needs a completed pipeline run first.
+3. **Dataset export button** in the Real-Data panel — "Export dataset manifest": downloads a JSON/CSV listing every uploaded rock image and CWRU sample with its label, size, checksum and signed URL, so the cloud-side dataset can be reconstructed outside Lovable.
+4. **README pointers** — short section linking to the two new docs.
 
-Existing downloadable docs (`imschmAcademicReport`, `thesisChapterReport`, `cvggImschmComparisonReport`, root `.md` files) are **thesis/architecture style**, not tutorial style, and are **not exposed from the Experiment Panel**.
-
-## Proposed changes
-
-### 1. Add "Project Overview & Theory" section to the Experiment Panel UI
-A new collapsible card above the 5-tier cards containing entry-level explanations of:
-- What IMSCHM is trying to prove (problem statement, one paragraph)
-- Pearl's 3-rung hierarchy with plain-language examples
-- The 8-step pipeline diagram (ASCII)
-- CVGG in one page: dual-VGG backbones + causal head + DAG-consistency loss
-- Discovery engines (PC / Granger / TE / consensus) in plain language
-- do-calculus, counterfactual, prescriptive AI — one paragraph each
-- Knowledge Graph role
-- Glossary (ATE, CATE, DE, IE, SHD, PEHE, do(), SCM…)
-
-Written for an entry-level learner: short sentences, one formula per concept, an analogy where useful.
-
-### 2. New downloadable "Experiment Handbook" (single self-contained HTML)
-Add a **Download → Handbook (HTML)** button. New file `src/utils/experimentHandbookReport.ts` generates one document with:
-
-```
-1. Introduction (what/why, target reader)
-2. Background theory (Pearl hierarchy, causal DAGs, SCM) — with analogies
-3. System architecture (IMSCHM vs CVGG, 8-step pipeline)
-4. Data & simulation (physics domains, failure injection, real-data uploads)
-5. CVGG deep-dive (backbones, heads, DAG loss, training loop)
-6. Causal engines (discovery, do-calculus, counterfactual, prescriptive, KG)
-7. Experiment design — the 5 tiers (embedded SVGs + narratives — reuse existing)
-8. Results & discussion (auto-filled from current run + interpretation guide)
-9. Limitations & future work
-10. Glossary + reading list
-```
-
-Embeds the same SVG figures already built in the panel; auto-fills with the latest run's metrics; renders standalone (no external assets).
-
-### 3. Also expose a Markdown variant
-Same handbook as `.md` for easy reading/printing (Download → Handbook (MD)).
-
-### Technical notes
-- No changes to backend / simulation / engines — pure documentation + UI additions.
-- Reuse existing `buildTier*SVG` builders and `TIER_NARRATIVE` array.
-- New util file keeps `ExperimentPanel.tsx` from growing further; panel only wires two new buttons.
-- No new dependencies.
-
-## Deliverables
-- Updated `src/components/ExperimentPanel.tsx` (overview card + 2 new download buttons)
-- New `src/utils/experimentHandbookReport.ts` (HTML + MD generators)
-- No changes to routing, data model, or other panels.
+## Technical notes
+- Items 1, 2, 4 are markdown files only. Item 3 is a frontend-only addition in `src/components/RealDataUploadPanel.tsx` reusing the existing Supabase list + signed-URL calls and the existing blob-download helper pattern.
+- No schema, RLS, or engine changes.
