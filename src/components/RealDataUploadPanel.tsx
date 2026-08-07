@@ -53,6 +53,9 @@ interface CwruRow {
 
 const RealDataUploadPanel: React.FC = () => {
   const { toast } = useToast();
+  const [exporting, setExporting] = useState(false);
+
+
 
   // ---- Rock images state
   const [rockClass, setRockClass] = useState<string>(ROCK_CLASSES[0]);
