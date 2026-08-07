@@ -53,6 +53,9 @@ interface CwruRow {
 
 const RealDataUploadPanel: React.FC = () => {
   const { toast } = useToast();
+  const [exporting, setExporting] = useState(false);
+
+
 
   // ---- Rock images state
   const [rockClass, setRockClass] = useState<string>(ROCK_CLASSES[0]);
@@ -180,6 +183,68 @@ const RealDataUploadPanel: React.FC = () => {
     a.href = data.signedUrl; a.download = filename; a.click();
   }, []);
 
+  const saveBlob = (name: string, content: string, mime: string) => {
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  /** Export a manifest of every uploaded sample (metadata + 7-day signed URLs)
+   *  so the cloud-side dataset can be rebuilt outside Lovable. */
+  const exportManifest = useCallback(async (format: 'json' | 'csv') => {
+    setExporting(true);
+    try {
+      const sign = async (bucket: string, paths: string[]) => {
+        if (!paths.length) return {} as Record<string, string>;
+        const { data } = await supabase.storage.from(bucket).createSignedUrls(paths, 60 * 60 * 24 * 7);
+        const map: Record<string, string> = {};
+        (data ?? []).forEach(d => { if (d.path && d.signedUrl) map[d.path] = d.signedUrl; });
+        return map;
+      };
+      const [rockUrls, cwruUrls] = await Promise.all([
+        sign('rock-images', rocks.map(r => r.storage_path)),
+        sign('cwru-signals', cwrus.map(r => r.storage_path)),
+      ]);
+
+      const rockItems = rocks.map(r => ({
+        dataset: 'rock-images', bucket: 'rock-images', id: r.id, filename: r.filename,
+        label: r.fault_class, storage_path: r.storage_path, size_bytes: r.size_bytes,
+        created_at: r.created_at, source: r.source, signed_url: rockUrls[r.storage_path] ?? '',
+      }));
+      const cwruItems = cwrus.map(r => ({
+        dataset: 'cwru-signals', bucket: 'cwru-signals', id: r.id, filename: r.filename,
+        label: r.fault_class, storage_path: r.storage_path, size_bytes: r.size_bytes,
+        created_at: r.created_at, source: r.source, signed_url: cwruUrls[r.storage_path] ?? '',
+        fault_size_in: r.fault_size_in, load_hp: r.load_hp, rpm: r.rpm,
+        sample_rate_hz: r.sample_rate_hz, row_count: r.row_count,
+      }));
+      const stamp = new Date().toISOString().split('T')[0];
+
+      if (format === 'json') {
+        saveBlob(`imschm_dataset_manifest_${stamp}.json`, JSON.stringify({
+          generated_at: new Date().toISOString(),
+          note: 'Signed URLs expire 7 days after generation. Re-export to refresh.',
+          counts: { rock_images: rockItems.length, cwru_signals: cwruItems.length },
+          rock_images: rockItems, cwru_signals: cwruItems,
+        }, null, 2), 'application/json');
+      } else {
+        const cols = ['dataset','id','filename','label','storage_path','size_bytes','row_count',
+                      'sample_rate_hz','rpm','load_hp','fault_size_in','created_at','source','signed_url'];
+        const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [...rockItems, ...cwruItems].map(it =>
+          cols.map(c => esc((it as Record<string, unknown>)[c])).join(','));
+        saveBlob(`imschm_dataset_manifest_${stamp}.csv`,
+          `${cols.join(',')}\n${rows.join('\n')}\n`, 'text/csv');
+      }
+      toast({ title: 'Manifest exported', description: `${rockItems.length} images · ${cwruItems.length} signals` });
+    } catch (e) {
+      toast({ title: 'Export failed', description: String(e), variant: 'destructive' });
+    } finally {
+      setExporting(false);
+    }
+  }, [rocks, cwrus, toast]);
+
   const rockCounts = ROCK_CLASSES.map(c => [c, rocks.filter(r => r.fault_class === c).length] as const);
   const cwruCounts = CWRU_CLASSES.map(c => [c, cwrus.filter(r => r.fault_class === c).length] as const);
 
@@ -191,9 +256,23 @@ const RealDataUploadPanel: React.FC = () => {
             <Database className="h-5 w-5 text-primary" />
             Real Data Upload — Cloud Storage
           </span>
-          <Badge variant="outline">Persistent</Badge>
+          <span className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={exporting || (!rocks.length && !cwrus.length)}
+                    onClick={() => exportManifest('json')}
+                    title="Export metadata + 7-day signed URLs for every uploaded sample (JSON)">
+              {exporting ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <FileDown className="h-4 w-4 mr-1" />}
+              Manifest JSON
+            </Button>
+            <Button size="sm" variant="outline" disabled={exporting || (!rocks.length && !cwrus.length)}
+                    onClick={() => exportManifest('csv')}
+                    title="Export metadata + 7-day signed URLs for every uploaded sample (CSV)">
+              <FileDown className="h-4 w-4 mr-1" />Manifest CSV
+            </Button>
+            <Badge variant="outline">Persistent</Badge>
+          </span>
         </CardTitle>
       </CardHeader>
+
       <CardContent>
         <Tabs defaultValue="rocks">
           <TabsList className="grid w-full grid-cols-3">
