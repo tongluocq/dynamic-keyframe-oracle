@@ -62,6 +62,57 @@ export type Database = {
         }
         Relationships: []
       }
+      ontology_proposals: {
+        Row: {
+          cause_term: string | null
+          cause_variable: string
+          created_at: string
+          effect_term: string | null
+          effect_variable: string
+          evidence: Json
+          id: string
+          note: string | null
+          relation: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          updated_at: string
+          verdict: string
+        }
+        Insert: {
+          cause_term?: string | null
+          cause_variable: string
+          created_at?: string
+          effect_term?: string | null
+          effect_variable: string
+          evidence?: Json
+          id?: string
+          note?: string | null
+          relation?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          verdict?: string
+        }
+        Update: {
+          cause_term?: string | null
+          cause_variable?: string
+          created_at?: string
+          effect_term?: string | null
+          effect_variable?: string
+          evidence?: Json
+          id?: string
+          note?: string | null
+          relation?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          updated_at?: string
+          verdict?: string
+        }
+        Relationships: []
+      }
       rock_samples: {
         Row: {
           created_at: string
