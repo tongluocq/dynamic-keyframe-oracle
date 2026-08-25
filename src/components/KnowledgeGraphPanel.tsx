@@ -28,7 +28,11 @@ interface FmeaNode {
   id: string;
   label: string;
   tier: FmeaTier;
-  /** Variables in the causal graph this node maps to (for cross-highlighting). */
+  /** Term in the IMSCHM micro-ontology this node commits to. */
+  ontologyId?: string;
+  /** Variables in the causal graph this node maps to (for cross-highlighting).
+   *  Derived from the ontology bindings when `ontologyId` is set, so the FMEA
+   *  tier and the causal tier can no longer drift apart. */
   causalRefs: string[];
 }
 
@@ -37,38 +41,59 @@ interface FmeaEdge {
   to: string;
 }
 
-const FMEA_NODES: FmeaNode[] = [
+/** Seed definition: ontology term + any extra variables not derivable from it. */
+interface FmeaSeed {
+  id: string;
+  label: string;
+  tier: FmeaTier;
+  ontologyId?: string;
+  extraRefs?: string[];
+}
+
+const FMEA_SEEDS: FmeaSeed[] = [
   // Equipment
-  { id: 'tbm', label: 'TBM Machine', tier: 'equipment', causalRefs: [] },
+  { id: 'tbm', label: 'TBM Machine', tier: 'equipment', ontologyId: 'asset:TBM' },
 
   // Subsystems
-  { id: 'sub_hyd',  label: 'Hydraulic',  tier: 'subsystem', causalRefs: ['hydraulic_pressure', 'hydraulic_flow', 'hydraulic_temperature'] },
-  { id: 'sub_mech', label: 'Mechanical', tier: 'subsystem', causalRefs: ['mechanical_vibration_x', 'mechanical_torque', 'mechanical_speed', 'mechanical_wear_level'] },
-  { id: 'sub_thrm', label: 'Thermal',    tier: 'subsystem', causalRefs: ['thermal_system_temp', 'thermal_gradient'] },
-  { id: 'sub_elec', label: 'Electrical', tier: 'subsystem', causalRefs: ['electrical_voltage', 'electrical_current', 'electrical_power'] },
-  { id: 'sub_cut',  label: 'Cutting',    tier: 'subsystem', causalRefs: ['cutting_tool_wear', 'cutting_force'] },
+  { id: 'sub_hyd',  label: 'Hydraulic',  tier: 'subsystem', ontologyId: 'sub:Hydraulic' },
+  { id: 'sub_mech', label: 'Mechanical', tier: 'subsystem', ontologyId: 'sub:Mechanical' },
+  { id: 'sub_thrm', label: 'Thermal',    tier: 'subsystem', ontologyId: 'sub:Thermal' },
+  { id: 'sub_elec', label: 'Electrical', tier: 'subsystem', ontologyId: 'sub:Electrical' },
+  { id: 'sub_cut',  label: 'Cutting',    tier: 'subsystem', ontologyId: 'sub:Cutting' },
 
   // Components
-  { id: 'cmp_pump',     label: 'Hyd. Pump',     tier: 'component', causalRefs: ['hydraulic_pressure', 'hydraulic_flow'] },
-  { id: 'cmp_bearing',  label: 'Main Bearing',  tier: 'component', causalRefs: ['mechanical_vibration_x', 'mechanical_wear_level', 'thermal_system_temp'] },
-  { id: 'cmp_motor',    label: 'Drive Motor',   tier: 'component', causalRefs: ['electrical_current', 'electrical_power', 'mechanical_torque'] },
-  { id: 'cmp_cutter',   label: 'Cutter Head',   tier: 'component', causalRefs: ['cutting_force', 'cutting_tool_wear', 'mechanical_torque'] },
-  { id: 'cmp_seal',     label: 'Hyd. Seal',     tier: 'component', causalRefs: ['hydraulic_pressure', 'hydraulic_temperature'] },
+  { id: 'cmp_pump',    label: 'Hyd. Pump',    tier: 'component', ontologyId: 'cmp:HydraulicPump' },
+  { id: 'cmp_bearing', label: 'Main Bearing', tier: 'component', ontologyId: 'cmp:MainBearing', extraRefs: ['thermal_system_temp'] },
+  { id: 'cmp_motor',   label: 'Drive Motor',  tier: 'component', ontologyId: 'cmp:DriveMotor' },
+  { id: 'cmp_cutter',  label: 'Cutter Head',  tier: 'component', ontologyId: 'cmp:CutterHead', extraRefs: ['mechanical_torque'] },
+  { id: 'cmp_seal',    label: 'Hyd. Seal',    tier: 'component', ontologyId: 'cmp:HydraulicSeal', extraRefs: ['hydraulic_pressure'] },
 
   // Failure modes
-  { id: 'fm_leak',      label: 'Hyd. Leak',         tier: 'failure', causalRefs: ['hydraulic_pressure', 'hydraulic_flow'] },
-  { id: 'fm_wear',      label: 'Bearing Wear',      tier: 'failure', causalRefs: ['mechanical_vibration_x', 'mechanical_wear_level'] },
-  { id: 'fm_overheat',  label: 'Thermal Overload',  tier: 'failure', causalRefs: ['thermal_system_temp', 'thermal_gradient'] },
-  { id: 'fm_overcur',   label: 'Overcurrent',       tier: 'failure', causalRefs: ['electrical_current', 'electrical_power'] },
-  { id: 'fm_dull',      label: 'Cutter Dulling',    tier: 'failure', causalRefs: ['cutting_tool_wear', 'cutting_force'] },
+  { id: 'fm_leak',     label: 'Hyd. Leak',        tier: 'failure', ontologyId: 'fm:HydraulicLeak',  extraRefs: ['hydraulic_pressure', 'hydraulic_flow'] },
+  { id: 'fm_wear',     label: 'Bearing Wear',     tier: 'failure', ontologyId: 'fm:BearingWear',    extraRefs: ['mechanical_vibration_x', 'mechanical_wear_level'] },
+  { id: 'fm_overheat', label: 'Thermal Overload', tier: 'failure', ontologyId: 'fm:ThermalOverload', extraRefs: ['thermal_system_temp', 'thermal_gradient'] },
+  { id: 'fm_overcur',  label: 'Overcurrent',      tier: 'failure', ontologyId: 'fm:Overcurrent',    extraRefs: ['electrical_current', 'electrical_power'] },
+  { id: 'fm_dull',     label: 'Cutter Dulling',   tier: 'failure', ontologyId: 'fm:CutterDulling',  extraRefs: ['cutting_tool_wear', 'cutting_force'] },
 
   // Maintenance actions
-  { id: 'act_reseal',    label: 'Reseal / Refill',     tier: 'action', causalRefs: ['hydraulic_pressure'] },
-  { id: 'act_lubricate', label: 'Lubricate Bearing',   tier: 'action', causalRefs: ['mechanical_wear_level', 'thermal_system_temp'] },
-  { id: 'act_cooldown',  label: 'Reduce Load / Cool',  tier: 'action', causalRefs: ['thermal_system_temp', 'mechanical_torque'] },
-  { id: 'act_protect',   label: 'Trip Protection',     tier: 'action', causalRefs: ['electrical_current'] },
-  { id: 'act_replace',   label: 'Replace Cutter',      tier: 'action', causalRefs: ['cutting_tool_wear'] },
+  { id: 'act_reseal',    label: 'Reseal / Refill',    tier: 'action', ontologyId: 'act:ResealRefill',     extraRefs: ['hydraulic_pressure'] },
+  { id: 'act_lubricate', label: 'Lubricate Bearing',  tier: 'action', ontologyId: 'act:LubricateBearing', extraRefs: ['mechanical_wear_level', 'thermal_system_temp'] },
+  { id: 'act_cooldown',  label: 'Reduce Load / Cool', tier: 'action', ontologyId: 'act:ReduceLoadCool',   extraRefs: ['thermal_system_temp', 'mechanical_torque'] },
+  { id: 'act_protect',   label: 'Trip Protection',    tier: 'action', ontologyId: 'act:TripProtection',   extraRefs: ['electrical_current'] },
+  { id: 'act_replace',   label: 'Replace Cutter',     tier: 'action', ontologyId: 'act:ReplaceCutter',    extraRefs: ['cutting_tool_wear'] },
 ];
+
+const FMEA_NODES: FmeaNode[] = FMEA_SEEDS.map(s => ({
+  id: s.id,
+  label: s.label,
+  tier: s.tier,
+  ontologyId: s.ontologyId,
+  causalRefs: Array.from(new Set([
+    ...(s.ontologyId ? variablesForTerm(s.ontologyId) : []),
+    ...(s.extraRefs ?? []),
+  ])),
+}));
+
 
 const FMEA_EDGES: FmeaEdge[] = [
   // Equipment -> Subsystem
