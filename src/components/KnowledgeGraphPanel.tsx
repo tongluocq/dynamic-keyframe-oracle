@@ -17,8 +17,10 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Network, Workflow, GitBranch, Info } from 'lucide-react';
+import { Network, Workflow, GitBranch, Info, BookOpen } from 'lucide-react';
 import { CausalRelation } from '@/types/industrial';
+import { variablesForTerm } from '@/ontology/imschmOntology';
+import SemanticLayerPanel from './SemanticLayerPanel';
 
 // ============= Industrial FMEA Workflow Graph (TBM domain knowledge) =============
 
