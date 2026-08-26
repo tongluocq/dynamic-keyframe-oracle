@@ -197,7 +197,7 @@ function layoutCausal(
 
 const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({ causalGraph }) => {
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<'dual' | 'fmea' | 'causal'>('dual');
+  const [view, setView] = useState<'dual' | 'fmea' | 'causal' | 'semantic'>('dual');
 
   // Aggregate causal nodes/edges from passed graph (or fall back to FMEA refs)
   const { causalVars, causalEdges, isLive } = useMemo(() => {
