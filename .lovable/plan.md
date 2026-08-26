@@ -1,60 +1,56 @@
-# Keep the semantic layer isolated — and prove it
+# Write up the ontology-coupling analysis as a document
 
-Answer to the question first: the ontology/semantic layer pilot is already
-independent. It reads the causal graph, scores it, and writes only its own
-review decisions. Nothing else in the app reads anything it produces, so no
-existing panel can be disturbed by it.
+Turn the analysis of how an ontology prior could influence causal discovery and
+CVGG into a permanent document in the repository, alongside the existing
+`KG_APPROACHES_COMPARISON.md`.
 
-This plan does not change that. It adds a documented, machine-checked
-guarantee of the isolation, plus one clearly-labelled opt-in switch for users
-who *do* want the loop to close at inference level.
+Documentation only. No code, UI, or backend changes.
 
-## What will change
+## New file: `ONTOLOGY_COUPLING_ANALYSIS.md`
 
-### 1. Coupling note in the docs (documentation only)
-Add an "Isolation and coupling" section to `KG_APPROACHES_COMPARISON.md`
-listing the exact touch points and their direction:
+Sections:
 
-```text
-imschmOntology.ts     pure data + pure functions      no inbound deps
-ontologyValidation.ts pure functions                  reads ontology only
-SemanticLayerPanel    reads causal edges              writes ontology_proposals + localStorage
-causalGraphRAG.ts     writes optional `semantics`     nothing reads it
-KnowledgeGraphPanel   FMEA nodes gain `ontologyId`    causalRefs derived, superset of before
-```
+0. **Current state** — an ASCII diagram of the one-way flow
+   (simulator → discovery → CausalGraphRAG → SemanticLayerPanel), with the four
+   verified facts: the ontology modules are pure, `CausalEdge.semantics` has no
+   reader anywhere in the repo, and the panel writes only to `ontology_proposals`
+   and localStorage. States plainly that the ontology currently has zero influence
+   on discovery or CVGG.
 
-Plus an explicit statement of what the semantic layer does **not** touch:
-the physics simulator, CVGG training/inference, do-calculus, counterfactual
-sweep, Prescriptive AI, Experiment panel and Results storage.
+1. **The four injection points**, each with file and line references, the
+   mechanism, and the expected effect:
+   - (a) edge orientation in `causalInference.ts` — including the finding that the
+     `domainLags` table is an implicit duplicate of the ontology's
+     `SUBSYSTEM_ORDER`
+   - (b) correlation-threshold modulation
+   - (c) the CVGG causal-metadata channel (`CausalMetadataEncoder`)
+   - (d) the CVGG DAG-constraint loss — the only point that changes learned weights
 
-### 2. Guard tests
-Add `src/ontology/__tests__/isolation.test.ts` asserting:
-- `imschmOntology` and `ontologyValidation` are side-effect free (calling
-  their functions twice with the same input returns the same result, and they
-  never touch `localStorage` or the network).
-- `groundEdgeSemantics` never throws for unknown variable names and returns a
-  value that no other module consumes — checked by a source scan that fails if
-  `.semantics` is read outside the semantic layer.
-- `validateEdges([])` degrades cleanly (empty scorecard, no crash) so an empty
-  or not-yet-run pipeline cannot break the KG tab.
+2. **Two traps** — the tautology trap (agreement becomes circular once the prior
+   seeds discovery, and the current `thermal_system_temp → mechanical_wear_level`
+   violation would vanish rather than be resolved) and the confirmation ratchet
+   (accepted axioms making themselves easier to re-discover).
 
-### 3. Opt-in "apply ontology prior" switch (off by default)
-A single toggle in the Semantic Layer panel header. When **off** (default,
-and the state after every reload) behaviour is exactly today's. When **on**,
-confirmed/accepted edges get a small confidence boost and `violating` edges
-get flagged in the causal DAG legend — a display-level annotation only. The
-underlying CVGG numbers, ATE values and stored results are never rewritten,
-so turning the switch on and off is fully reversible and cannot corrupt a run.
+3. **Ranked comparison table** of the four options by cost, whether they change
+   learned weights, and whether a falsifiable claim is available.
 
-## Technical notes
+4. **Recommended configuration** if the work is ever picked up: orientation-only
+   plus a mandatory prior-on/prior-off ablation, because the simulator's ground
+   truth is known.
 
-- The toggle lives in `SemanticLayerPanel` local state, lifted to
-  `KnowledgeGraphPanel` so the causal SVG can render the annotation. No global
-  store, no persistence, no backend write.
-- The DAG annotation is a stroke-dash + badge on the edge; edge geometry,
-  weight, lag and confidence labels stay driven by CVGG output.
-- Tests run under the existing vitest setup; no new dependencies.
-- No database migration, no schema change, no changes to
-  `causalInference.ts`, `enhancedCausalVGG.ts`, `physicsSimulator.ts`,
-  `causalInterventionEngine.ts`, `counterfactualEngine.ts` or
-  `prescriptiveAI.ts`.
+5. **Confidence statement** — explicitly notes the effect sizes are reasoned from
+   source and theory, not measured, and separates out the two claims that are
+   directly verifiable in the code.
+
+6. **Decision log** — 2026-08-26: analysis only, semantic layer stays read-only.
+
+## Supporting edits
+
+- `DOWNLOADS_INDEX.md` — add the new document to the repository-documents list.
+- `README.md` — one line in the documentation index linking to it.
+
+## Notes
+
+No changes to `causalInference.ts`, `enhancedCausalVGG.ts`, `causalGraphRAG.ts`,
+`ontologyValidation.ts`, `imschmOntology.ts` or any panel. The document records the
+decision not to couple, so the semantic layer's independence is unchanged.
