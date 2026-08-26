@@ -197,7 +197,7 @@ function layoutCausal(
 
 const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({ causalGraph }) => {
   const [selected, setSelected] = useState<string | null>(null);
-  const [view, setView] = useState<'dual' | 'fmea' | 'causal'>('dual');
+  const [view, setView] = useState<'dual' | 'fmea' | 'causal' | 'semantic'>('dual');
 
   // Aggregate causal nodes/edges from passed graph (or fall back to FMEA refs)
   const { causalVars, causalEdges, isLive } = useMemo(() => {
@@ -282,6 +282,7 @@ const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({ causalGraph }
             <TabsTrigger value="dual">Dual View</TabsTrigger>
             <TabsTrigger value="fmea"><Workflow className="h-3 w-3 mr-1" />FMEA Workflow</TabsTrigger>
             <TabsTrigger value="causal"><GitBranch className="h-3 w-3 mr-1" />Causal Graph</TabsTrigger>
+            <TabsTrigger value="semantic"><BookOpen className="h-3 w-3 mr-1" />Semantic Layer</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -306,6 +307,17 @@ const KnowledgeGraphPanel: React.FC<KnowledgeGraphPanelProps> = ({ causalGraph }
             />
           )}
         </div>
+
+        {(view === 'dual' || view === 'semantic') && (
+          <div className={view === 'dual' ? 'mt-4' : ''}>
+            <SemanticLayerPanel
+              edges={causalEdges}
+              selected={selected}
+              onSelect={(id) => setSelected(prev => prev === id ? null : id)}
+            />
+          </div>
+        )}
+
 
         {/* Selection inspector */}
         <div className="mt-4 p-3 rounded-lg border bg-muted/20 text-xs">

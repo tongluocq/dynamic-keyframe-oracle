@@ -12,6 +12,7 @@
  */
 
 import { CausalRelation, IndustrialDomain } from '@/types/industrial';
+import { bindVariable } from '@/ontology/imschmOntology';
 
 // ============= Core Types =============
 
@@ -42,6 +43,25 @@ export interface CausalEdge {
     cate?: number;
     lastUpdated: number;
     evidence: string[];
+  };
+  /** Ontology grounding of the edge endpoints (semantic layer). */
+  semantics?: {
+    causeTerm?: string;
+    effectTerm?: string;
+    relation: 'causallyAffects';
+    crossSubsystem: boolean;
+  };
+}
+
+/** Ground an edge's endpoints in the IMSCHM micro-ontology. */
+export function groundEdgeSemantics(source: string, target: string): CausalEdge['semantics'] {
+  const a = bindVariable(source);
+  const b = bindVariable(target);
+  return {
+    causeTerm: a?.quantityTerm,
+    effectTerm: b?.quantityTerm,
+    relation: 'causallyAffects',
+    crossSubsystem: !!a && !!b && a.subsystemTerm !== b.subsystemTerm,
   };
 }
 
@@ -262,7 +282,8 @@ export class CausalGraphRAG {
         cate,
         lastUpdated: Date.now(),
         evidence: [`${discoveredBy}@${Date.now()}: w=${weight.toFixed(4)}`]
-      }
+      },
+      semantics: groundEdgeSemantics(source, target)
     };
 
     this.addEdge(edge);
