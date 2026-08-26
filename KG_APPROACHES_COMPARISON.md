@@ -278,3 +278,31 @@ These are not implemented here; they are follow-up planning candidates.
    cohort-split Jaccard across the last N sessions (already tracked via
    `resultsStorage.ts`), a λ=0 ablation re-training pass, a
    permutation-null baseline, and a single pass/fail verdict per edge.
+
+---
+
+## 7. Update — semantic layer pilot (implemented)
+
+Gaps 1 and 3 above are now partially closed by a small-scale ontology pilot:
+
+- `src/ontology/imschmOntology.ts` — a hand-authored micro-ontology (55 typed
+  terms across Asset / Subsystem / Component / Process / Sensor / Quantity /
+  FailureMode / Symptom / Action), a closed relation set, informative
+  ISO-14224 / ISO-13374 / QUDT-style `externalRefs`, and a `VARIABLE_BINDINGS`
+  map grounding every causal variable in a (Sensor, Quantity, Component,
+  Subsystem) tuple.
+- `src/utils/ontologyValidation.ts` — classifies each discovered edge as
+  **confirmed / novel / violating / ungrounded** against the ontology prior
+  (1- and 2-hop support paths, reversed-direction and energy-flow-order
+  checks) and reports grounding coverage, ontology agreement and novelty rate.
+- `src/components/SemanticLayerPanel.tsx` — scorecard, controlled-vocabulary
+  browser, human-in-the-loop review queue (Accept / Reject / Defer) persisted
+  to `ontology_proposals`, and a JSON-LD export of ontology + verdicts.
+- `KnowledgeGraphPanel.tsx` FMEA nodes now commit to an `ontologyId`; their
+  `causalRefs` are derived from the bindings, so the two tiers cannot drift.
+- `CausalEdge` in `causalGraphRAG.ts` carries an optional `semantics` field
+  populated at emission time.
+
+Still open: cohort-split Jaccard / λ=0 ablation / permutation null
+(`prove-kg`), and structured statistical provenance (p-value, bootstrap
+frequency) per edge.
