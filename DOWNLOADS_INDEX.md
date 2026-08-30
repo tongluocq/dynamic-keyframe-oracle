@@ -71,6 +71,7 @@ These ship with the codebase, so a GitHub clone or "Download codebase" already i
 - `TECHNICAL_REPORT_IMSCHM.md`
 - `NEURAL_CAUSAL_ARCHITECTURE.md`
 - `KG_APPROACHES_COMPARISON.md`
+- `ONTOLOGY_COUPLING_ANALYSIS.md`
 - `LOCAL_SETUP.md`
 - `DOWNLOADS_INDEX.md` (this file)
 
