@@ -9,6 +9,7 @@
 - [LOCAL_SETUP.md](./LOCAL_SETUP.md) — step-by-step guide to running IMSCHM on a local PC (offline mode included).
 - [DOWNLOADS_INDEX.md](./DOWNLOADS_INDEX.md) — every downloadable report, figure and dataset export, and what must be run first.
 - [TECHNICAL_REPORT_IMSCHM.md](./TECHNICAL_REPORT_IMSCHM.md) · [NEURAL_CAUSAL_ARCHITECTURE.md](./NEURAL_CAUSAL_ARCHITECTURE.md) · [KG_APPROACHES_COMPARISON.md](./KG_APPROACHES_COMPARISON.md)
+- [ONTOLOGY_COUPLING_ANALYSIS.md](./ONTOLOGY_COUPLING_ANALYSIS.md) — how an ontology prior could influence causal discovery and CVGG, the mechanisms available, and why the semantic layer is deliberately kept read-only.
 
 
 
