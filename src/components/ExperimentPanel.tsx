@@ -1081,12 +1081,13 @@ Collectively, these results provide evidence across Pearl's three rungs — asso
 
 
       <Tabs defaultValue="tier1">
-        <TabsList className="grid grid-cols-5 w-full">
+        <TabsList className="grid grid-cols-3 md:grid-cols-6 w-full">
           <TabsTrigger value="tier1">1. Baseline</TabsTrigger>
           <TabsTrigger value="tier2">2. Temporal</TabsTrigger>
           <TabsTrigger value="tier3">3. Fusion</TabsTrigger>
           <TabsTrigger value="tier4">4. Counterfactual</TabsTrigger>
           <TabsTrigger value="tier5">5. Closed-Loop</TabsTrigger>
+          <TabsTrigger value="tier6">6. Ontology</TabsTrigger>
         </TabsList>
 
         {/* ============= TIER 1 ============= */}
@@ -1424,6 +1425,11 @@ Collectively, these results provide evidence across Pearl's three rungs — asso
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* ============= TIER 6 — ONTOLOGY COUPLING PROTOCOL ============= */}
+        <TabsContent value="tier6" className="space-y-4">
+          <Tier6Panel />
         </TabsContent>
       </Tabs>
     </div>
