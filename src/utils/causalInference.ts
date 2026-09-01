@@ -1,6 +1,7 @@
 
 import { SensorReading, CausalRelation } from '@/types/industrial';
 import { NeuralCausalEncoder } from './neuralCausalEncoder';
+import { subsystemLagSeconds } from './ontologyPrior';
 
 export class CausalDiscovery {
   private data: SensorReading[] = [];
@@ -163,20 +164,11 @@ export class CausalDiscovery {
   }
 
   private estimateTimeLag(cause: string, effect: string): number {
-    // Simplified lag estimation based on domain knowledge
-    const domainLags = {
-      'electrical_hydraulic': 0.5,
-      'hydraulic_mechanical': 1.0,
-      'mechanical_thermal': 2.0,
-      'thermal_electrical': 1.5,
-      'default': 0.1
-    };
-    
+    // Lag prior comes from the ontology's declared energy-flow order
+    // (single source of truth — see src/utils/ontologyPrior.ts).
     const causeDomain = cause.split('_')[0];
     const effectDomain = effect.split('_')[0];
-    const key = `${causeDomain}_${effectDomain}`;
-    
-    return domainLags[key as keyof typeof domainLags] || domainLags.default;
+    return subsystemLagSeconds(causeDomain, effectDomain);
   }
 
   public getCausalGraph(): Map<string, CausalRelation[]> {
