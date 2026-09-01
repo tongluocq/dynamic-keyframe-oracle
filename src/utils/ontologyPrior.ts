@@ -61,7 +61,7 @@ export function orientationPrior(a: string, b: string): number {
 
   if (forward) {
     // Backwards direction (b -> a) is only credible if declared as feedback.
-    return fbBA ? 0.15 : 1 / (1 + Math.abs(rb - ra) - 1 + 1e-9) * 0 + 0.85;
+    return fbBA ? 0.15 : 0.85;
   }
   // a -> b runs against the flow
   if (fbAB) return 0.15;
