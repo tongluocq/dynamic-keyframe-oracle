@@ -61,10 +61,10 @@ export function orientationPrior(a: string, b: string): number {
 
   if (forward) {
     // Backwards direction (b -> a) is only credible if declared as feedback.
-    return fbBA ? 0.15 : 0.85;
+    return fbBA ? 0 : 0.85;
   }
   // a -> b runs against the flow
-  if (fbAB) return 0.15;
+  if (fbAB) return 0;
   return -0.85;
 }
 
@@ -73,9 +73,10 @@ const quantityAxioms = new Set(
   SEED_AXIOMS.filter(x => x.relation === 'causallyAffects').map(x => `${x.subject}->${x.object}`),
 );
 
-const subsystemOfQuantity = new Map<string, string>();
+const subsystemsOfQuantity = new Map<string, Set<string>>();
 for (const b of VARIABLE_BINDINGS) {
-  if (!subsystemOfQuantity.has(b.quantityTerm)) subsystemOfQuantity.set(b.quantityTerm, b.subsystemTerm);
+  if (!subsystemsOfQuantity.has(b.quantityTerm)) subsystemsOfQuantity.set(b.quantityTerm, new Set());
+  subsystemsOfQuantity.get(b.quantityTerm)!.add(b.subsystemTerm);
 }
 
 /** Number of seed axioms crossing from subsystem `a` to subsystem `b`. */
@@ -84,7 +85,7 @@ export function axiomSupportCount(a: string, b: string): number {
   let n = 0;
   for (const key of quantityAxioms) {
     const [s, o] = key.split('->');
-    if (subsystemOfQuantity.get(s) === ta && subsystemOfQuantity.get(o) === tb) n++;
+    if (subsystemsOfQuantity.get(s)?.has(ta) && subsystemsOfQuantity.get(o)?.has(tb)) n++;
   }
   return n;
 }
@@ -131,10 +132,11 @@ export function subsystemLagSeconds(causeDomain: string, effectDomain: string): 
 /** Stable 32-bit hash of the prior's declared content — stamped into reports. */
 export function ontologyVersionHash(): string {
   const payload = JSON.stringify({
+    priorRuleVersion: '2',
     order: SUBSYSTEM_ORDER,
     feedback: FEEDBACK_PAIRS,
-    axioms: SEED_AXIOMS.filter(a => a.relation === 'causallyAffects')
-      .map(a => `${a.subject}->${a.object}`).sort(),
+    axioms: SEED_AXIOMS.map(a => `${a.subject}|${a.relation}|${a.object}`).sort(),
+    bindings: VARIABLE_BINDINGS.map(b => `${b.variable}|${b.quantityTerm}|${b.subsystemTerm}`).sort(),
   });
   let h = 0x811c9dc5;
   for (let i = 0; i < payload.length; i++) {

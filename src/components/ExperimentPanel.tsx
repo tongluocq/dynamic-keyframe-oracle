@@ -30,6 +30,7 @@ import {
   ImageDown, BookOpen,
 } from 'lucide-react';
 import { buildHandbookHTML, buildHandbookMarkdown } from '@/utils/experimentHandbookReport';
+import Tier6Panel from '@/components/Tier6OntologyPanel';
 
 /* ============================================================================
  * SVG Figure Builders — produce standalone <svg> strings (downloadable + inline)
@@ -1081,7 +1082,7 @@ Collectively, these results provide evidence across Pearl's three rungs — asso
 
 
       <Tabs defaultValue="tier1">
-        <TabsList className="grid grid-cols-3 md:grid-cols-6 w-full">
+        <TabsList className="grid grid-cols-3 md:grid-cols-6 w-full h-auto">
           <TabsTrigger value="tier1">1. Baseline</TabsTrigger>
           <TabsTrigger value="tier2">2. Temporal</TabsTrigger>
           <TabsTrigger value="tier3">3. Fusion</TabsTrigger>

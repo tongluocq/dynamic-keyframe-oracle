@@ -19,6 +19,16 @@ import { combinedPrior, ontologyVersionHash, priorEdgeTable, SUBSYSTEM_SHORT } f
 
 export type T6Node = (typeof SUBSYSTEM_SHORT)[number];
 
+/** Version the surrogate separately from the app's unreleased package version. */
+export const PROTOCOL_VERSION = 'tier6-surrogate-v2';
+export const APP_VERSION = '0.0.0';
+export const MODEL_CONFIG = {
+  trueAssociationMean: 0.72, falseAssociationMean: 0.28, associationSD: 0.16,
+  directionalMean: 0.18, directionalSD: 0.42, edgeThreshold: 0.5,
+  decisiveDirection: 0.55, priorSilence: 0.05, existenceScale: 0.5,
+  replicateStride: 7919, ciMethod: 'paired Student-t interval (95%)',
+} as const;
+
 /** Ground-truth DAG — identical to the Tier-1 canonical cascade. */
 export const T6_GROUND_TRUTH: Array<[T6Node, T6Node]> = [
   ['Electrical', 'Hydraulic'],
@@ -52,9 +62,10 @@ export interface T6Metrics {
   orientationF1: number;
   shd: number;
   reversed: number;
+  recoveredTruthPairs: number;
 }
 
-function scoreGraph(directed: Set<string>): T6Metrics {
+export function scoreGraph(directed: Set<string>): T6Metrics {
   let tp = 0, fp = 0, reversed = 0;
   for (const k of directed) {
     if (truth.has(k)) tp++;
@@ -74,16 +85,20 @@ function scoreGraph(directed: Set<string>): T6Metrics {
     if (truth.has(k)) oTp++;
     else if (truth.has(`${b}->${a}`)) oWrong++;
   }
-  const orientationF1 = (2 * oTp) / Math.max(1e-9, 2 * oTp + oWrong + fn);
+  // Every wrong arrow contributes one FP and one FN on recovered truth pairs.
+  // Missing truth pairs are measured by edge recall, not conditional orientation.
+  const orientationF1 = oTp / Math.max(1, oTp + oWrong);
   return {
     precision, recall, f1, orientationF1,
-    shd: fp + fn,
+    // A reversal is one edit, rather than a deletion plus addition.
+    shd: fp + fn - reversed,
     reversed,
+    recoveredTruthPairs: oTp + oWrong,
   };
 }
 
 /* ---------------- one replicate ---------------- */
-interface PairScore { a: T6Node; b: T6Node; assoc: number; abBias: number; }
+export interface PairScore { a: T6Node; b: T6Node; assoc: number; abBias: number; }
 
 /**
  * Simulate one estimator pass: an undirected association strength per pair
@@ -96,31 +111,31 @@ function samplePairs(rng: () => number): PairScore[] {
     for (let j = i + 1; j < SUBSYSTEM_SHORT.length; j++) {
       const a = SUBSYSTEM_SHORT[i], b = SUBSYSTEM_SHORT[j];
       const real = truth.has(`${a}->${b}`) || truth.has(`${b}->${a}`);
-      const assoc = Math.max(0, Math.min(1, gauss(rng, real ? 0.72 : 0.28, 0.16)));
+      const assoc = Math.max(0, Math.min(1, gauss(rng, real ? MODEL_CONFIG.trueAssociationMean : MODEL_CONFIG.falseAssociationMean, MODEL_CONFIG.associationSD)));
       // directional cue: informative but weak — this is the identifiability gap
       const trueDir = truth.has(`${a}->${b}`) ? 1 : truth.has(`${b}->${a}`) ? -1 : 0;
-      const abBias = Math.max(-1, Math.min(1, gauss(rng, trueDir * 0.18, 0.42)));
+      const abBias = Math.max(-1, Math.min(1, gauss(rng, trueDir * MODEL_CONFIG.directionalMean, MODEL_CONFIG.directionalSD)));
       out.push({ a, b, assoc, abBias });
     }
   }
   return out;
 }
 
-function buildGraph(
+export function buildGraph(
   pairs: PairScore[],
   opts: { useOntologyOrientation: boolean; lambda: number; threshold?: number },
 ): Set<string> {
-  const thr = opts.threshold ?? 0.5;
+  const thr = opts.threshold ?? MODEL_CONFIG.edgeThreshold;
   const g = new Set<string>();
   for (const p of pairs) {
     const prior = combinedPrior(p.a, p.b);          // in [-1, 1] for a -> b
     // S2: soft prior on edge existence
-    const score = p.assoc + opts.lambda * 0.5 * Math.abs(prior);
+    const score = p.assoc + opts.lambda * MODEL_CONFIG.existenceScale * Math.abs(prior);
     if (score < thr) continue;
     let dir = p.abBias;
-    if (opts.useOntologyOrientation && Math.abs(prior) > 0.05) {
+    if (opts.useOntologyOrientation && Math.abs(prior) > MODEL_CONFIG.priorSilence) {
       // Data keeps the call only when its directional evidence is decisive.
-      dir = Math.abs(p.abBias) > 0.55 ? p.abBias : prior;
+      dir = Math.abs(p.abBias) > MODEL_CONFIG.decisiveDirection ? p.abBias : prior;
     }
     if (dir === 0) dir = p.abBias >= 0 ? 1 : -1;
     g.add(dir >= 0 ? `${p.a}->${p.b}` : `${p.b}->${p.a}`);
@@ -130,12 +145,25 @@ function buildGraph(
 
 /* ---------------- aggregation ---------------- */
 export interface Agg { mean: number; ci: number; }
+function tCritical(df: number): number {
+  // 97.5th percentile, tabulated for small samples; asymptotic expansion thereafter.
+  const small = [0,12.706,4.303,3.182,2.776,2.571,2.447,2.365,2.306,2.262,2.228,2.201,2.179,2.160,2.145,2.131,2.120,2.110,2.101,2.093,2.086,2.080,2.074,2.069,2.064,2.060,2.056,2.052,2.048,2.045,2.042];
+  if (df <= 30) return small[df];
+  const z = 1.95996398454;
+  return z + (z ** 3 + z) / (4 * df) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df ** 2);
+}
 function agg(values: number[]): Agg {
   const n = values.length;
   const mean = values.reduce((s, v) => s + v, 0) / Math.max(1, n);
   const varr = values.reduce((s, v) => s + (v - mean) ** 2, 0) / Math.max(1, n - 1);
-  const ci = 1.96 * Math.sqrt(varr / Math.max(1, n));
-  return { mean: +mean.toFixed(4), ci: +(isFinite(ci) ? ci : 0).toFixed(4) };
+  const ci = tCritical(n - 1) * Math.sqrt(varr / n);
+  return { mean, ci: isFinite(ci) ? ci : 0 };
+}
+
+export function pairedVerdict(differences: number[]) {
+  const interval = agg(differences);
+  const verdict: 'improved' | 'flat' | 'degraded' = Math.abs(interval.mean) <= interval.ci ? 'flat' : interval.mean > 0 ? 'improved' : 'degraded';
+  return { ...interval, verdict };
 }
 
 export interface StageResult {
@@ -149,6 +177,7 @@ export interface StageResult {
   recall: Agg;
   reversed: Agg;
   perReplicate: T6Metrics[];
+  traces: Array<{ replicate: number; seed: number; pairs: PairScore[]; graph: string[] }>;
 }
 
 function runStage(
@@ -156,11 +185,15 @@ function runStage(
   opts: { useOntologyOrientation: boolean; lambda: number },
 ): StageResult {
   const per: T6Metrics[] = [];
+  const traces: StageResult['traces'] = [];
   for (let r = 0; r < replicates; r++) {
     // Same data stream per replicate index across stages -> paired comparison.
-    const rng = mulberry32(seed + r * 7919);
+    const replicateSeed = (seed + r * MODEL_CONFIG.replicateStride) >>> 0;
+    const rng = mulberry32(replicateSeed);
     const pairs = samplePairs(rng);
-    per.push(scoreGraph(buildGraph(pairs, opts)));
+    const graph = buildGraph(pairs, opts);
+    per.push(scoreGraph(graph));
+    traces.push({ replicate: r, seed: replicateSeed, pairs, graph: [...graph] });
   }
   const pick = (k: keyof T6Metrics) => agg(per.map(m => m[k] as number));
   return {
@@ -172,10 +205,14 @@ function runStage(
     recall: pick('recall'),
     reversed: pick('reversed'),
     perReplicate: per,
+    traces,
   };
 }
 
 export interface Tier6Result {
+  protocolVersion: string;
+  appVersion: string;
+  modelConfig: typeof MODEL_CONFIG;
   seed: number;
   replicates: number;
   lambdaGrid: number[];
@@ -184,10 +221,12 @@ export interface Tier6Result {
   groundTruth: string[];
   priorTable: ReturnType<typeof priorEdgeTable>;
   stages: StageResult[];
+  sweepStages: StageResult[];
   sweep: Array<{ lambda: number; orientationF1: number; ci: number; f1: number; shd: number }>;
   delta: { orientationF1: number; shd: number; reversed: number };
   verdict: 'improved' | 'flat' | 'degraded';
   verdictReason: string;
+  pairedDelta: Agg;
 }
 
 export const DEFAULT_LAMBDA_GRID = [0, 0.25, 0.5, 0.75, 1];
@@ -197,17 +236,22 @@ export function runTier6(
   replicates = 20,
   lambdaGrid: number[] = DEFAULT_LAMBDA_GRID,
 ): Tier6Result {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('Seed must be an integer from 0 to 4294967295.');
+  if (!Number.isInteger(replicates) || replicates < 3 || replicates > 200) throw new Error('Replicates must be an integer from 3 to 200.');
+  if (!lambdaGrid.length || lambdaGrid.length > 21 || lambdaGrid.some(l => !Number.isFinite(l) || l < 0 || l > 1)) throw new Error('Use 1 to 21 lambda values between 0 and 1.');
+  // Lambda=0 is mandatory. Deduplicate and sort for a meaningful numeric sweep.
+  lambdaGrid = [...new Set([0, ...lambdaGrid])].sort((a, b) => a - b);
   const s0 = runStage('S0', 'S0 — data only', seed, replicates, { useOntologyOrientation: false, lambda: 0 });
   const s1 = runStage('S1', 'S1 — ontology-oriented', seed, replicates, { useOntologyOrientation: true, lambda: 0 });
 
-  const sweep = lambdaGrid.map(l => {
-    const r = runStage('S2', `S2 — lambda=${l}`, seed, replicates, { useOntologyOrientation: true, lambda: l });
+  const sweepStages = lambdaGrid.map(l => runStage('S2', `S2 — lambda=${l}`, seed, replicates, { useOntologyOrientation: true, lambda: l }));
+  const sweep = sweepStages.map(r => {
+    const l = r.lambda;
     return { lambda: l, orientationF1: r.orientationF1.mean, ci: r.orientationF1.ci, f1: r.f1.mean, shd: r.shd.mean };
   });
-  const bestLambda = sweep.reduce((b, x) => (x.orientationF1 > b.orientationF1 ? x : b), sweep[0]);
-  const s2 = runStage('S2', `S2 — ontology-weighted (lambda=${bestLambda.lambda})`, seed, replicates, {
-    useOntologyOrientation: true, lambda: bestLambda.lambda,
-  });
+  // Predeclared reference: nearest supplied lambda to 0.5, ties use lower lambda.
+  // Never select a winning lambda using the evaluation ground truth.
+  const s2 = sweepStages.reduce((b, x) => Math.abs(x.lambda - 0.5) < Math.abs(b.lambda - 0.5) ? x : b);
 
   const dOrient = +(s1.orientationF1.mean - s0.orientationF1.mean).toFixed(4);
   const dShd = +(s1.shd.mean - s0.shd.mean).toFixed(4);
@@ -215,19 +259,21 @@ export function runTier6(
 
   // Significance test: paired CI on the difference, not on the two means.
   const diffs = s1.perReplicate.map((m, i) => m.orientationF1 - s0.perReplicate[i].orientationF1);
-  const dAgg = agg(diffs);
-  const significant = Math.abs(dAgg.mean) > dAgg.ci && dAgg.ci > 0;
-  const verdict: Tier6Result['verdict'] =
-    !significant ? 'flat' : dAgg.mean > 0 ? 'improved' : 'degraded';
+  const dAgg = pairedVerdict(diffs);
+  const verdict = dAgg.verdict;
+  const significant = verdict !== 'flat';
 
   return {
+    protocolVersion: PROTOCOL_VERSION, appVersion: APP_VERSION, modelConfig: MODEL_CONFIG,
     seed, replicates, lambdaGrid,
     ontologyVersion: ontologyVersionHash(),
     generatedAt: new Date().toISOString(),
     groundTruth: [...truth],
     priorTable: priorEdgeTable(),
     stages: [s0, s1, s2],
+    sweepStages,
     sweep,
+    pairedDelta: { mean: dAgg.mean, ci: dAgg.ci },
     delta: { orientationF1: dOrient, shd: dShd, reversed: dRev },
     verdict,
     verdictReason:
